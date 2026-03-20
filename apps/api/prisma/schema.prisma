@@ -1,0 +1,126 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  avatarUrl String?
+  plan      String   @default("free")
+  credits   Int      @default(10)
+  projects  Project[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}
+
+model Project {
+  id               String          @id @default(cuid())
+  ownerId          String
+  owner            User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name             String
+  status           String          @default("draft")
+  thumbnailUrl     String?
+  currentVersionId String?
+  versions         ProjectVersion[]
+  promptRevisions  PromptRevision[]
+  assets           Asset[]
+  buildJobs        BuildJob[]
+  exportBundles    ExportBundle[]
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@map("projects")
+}
+
+model ProjectVersion {
+  id                String   @id @default(cuid())
+  projectId         String
+  project           Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  websiteSpecJson   Json
+  sceneConfigJson   Json?
+  generatedByPrompt String
+  parentVersionId   String?
+  versionNumber     Int
+  previewUrl        String?
+  assets            Asset[]
+  createdAt         DateTime @default(now())
+
+  @@map("project_versions")
+}
+
+model PromptRevision {
+  id              String   @id @default(cuid())
+  projectId       String
+  project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userPrompt      String
+  parsedIntentJson Json?
+  refinementType  String   @default("initial")
+  createdAt       DateTime @default(now())
+
+  @@map("prompt_revisions")
+}
+
+model Asset {
+  id             String          @id @default(cuid())
+  projectId      String
+  project        Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  versionId      String?
+  version        ProjectVersion? @relation(fields: [versionId], references: [id])
+  type           String
+  role           String
+  sourceProvider String
+  prompt         String?
+  metadataJson   Json?
+  storageUrl     String?
+  thumbnailUrl   String?
+  status         String          @default("pending")
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@map("assets")
+}
+
+model BuildJob {
+  id             String    @id @default(cuid())
+  projectId      String
+  project        Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  versionId      String?
+  jobType        String
+  provider       String?
+  inputJson      Json      @default("{}")
+  outputJson     Json?
+  status         String    @default("queued")
+  error          String?
+  progress       Int       @default(0)
+  retryCount     Int       @default(0)
+  idempotencyKey String    @unique
+  parentJobId    String?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@map("build_jobs")
+}
+
+model ExportBundle {
+  id           String   @id @default(cuid())
+  projectId    String
+  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  versionId    String
+  exportType   String
+  storageUrl   String?
+  checksum     String?
+  metadataJson Json?
+  status       String   @default("pending")
+  createdAt    DateTime @default(now())
+
+  @@map("export_bundles")
+}

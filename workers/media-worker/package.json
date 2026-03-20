@@ -1,0 +1,21 @@
+{
+  "name": "media-worker",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@3d-builder/domain": "workspace:*",
+    "@3d-builder/schemas": "workspace:*",
+    "bullmq": "^5.7.0",
+    "ioredis": "^5.3.2"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "tsx": "^4.11.0",
+    "typescript": "^5.4.0"
+  }
+}

@@ -9,7 +9,9 @@ import {
 } from '@nestjs/common'
 import { GenerationService } from './generation.service'
 import { ProjectsService } from '../projects/projects.service'
+import { CreateProjectDto, RefineProjectDto, GenerateProjectDto } from './generation.dto'
 
+// TODO: extract from JWT in production. See auth middleware.
 const DEV_USER_ID = 'dev-user-01'
 
 @Controller('projects')
@@ -19,20 +21,8 @@ export class GenerationController {
     private projects: ProjectsService
   ) {}
 
-  @Post()
-  async createAndGenerate(
-    @Body()
-    body: {
-      prompt: string
-      name?: string
-      brandColors?: string[]
-      logoUrl?: string
-    }
-  ) {
-    if (!body.prompt || body.prompt.length < 10) {
-      throw new BadRequestException('Prompt must be at least 10 characters')
-    }
-
+  @Post('create-and-generate')
+  async createAndGenerate(@Body() body: CreateProjectDto) {
     // Create project
     const project = await this.projects.create(DEV_USER_ID, body.name || this.inferName(body.prompt))
 
@@ -51,14 +41,10 @@ export class GenerationController {
 
   @Post(':id/generate')
   @HttpCode(HttpStatus.ACCEPTED)
-  async generate(
-    @Param('id') id: string,
-    @Body()
-    body: {
-      prompt: string
-      brandColors?: string[]
-    }
-  ) {
+  async generate(@Param('id') id: string, @Body() body: GenerateProjectDto) {
+    // Verify project exists
+    await this.projects.findOne(id)
+
     const result = await this.generation.generateWebsite(id, body.prompt, {
       colors: body.brandColors,
     })
@@ -71,13 +57,9 @@ export class GenerationController {
   }
 
   @Post(':id/refine')
-  async refine(
-    @Param('id') id: string,
-    @Body() body: { instruction: string; versionId: string }
-  ) {
-    if (!body.instruction || !body.versionId) {
-      throw new BadRequestException('instruction and versionId are required')
-    }
+  async refine(@Param('id') id: string, @Body() body: RefineProjectDto) {
+    // Verify project exists
+    await this.projects.findOne(id)
 
     const result = await this.generation.refineWebsite(id, body.instruction, body.versionId)
 

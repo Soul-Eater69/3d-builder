@@ -2,6 +2,7 @@
 
 import { type ProjectResponse } from '@/lib/api'
 import { useEditorStore } from '@/store/editor.store'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { EditorTopBar } from './EditorTopBar'
 import { LeftPanel } from './LeftPanel'
 import { PreviewPane } from './PreviewPane'
@@ -23,13 +24,19 @@ export function EditorLayout({ project }: Props) {
       {/* Main editor area */}
       <div className="flex-1 flex overflow-hidden">
         {/* Left panel - layers, assets */}
-        <LeftPanel project={project} />
+        <ErrorBoundary>
+          <LeftPanel project={project} />
+        </ErrorBoundary>
 
         {/* Center - preview */}
-        <PreviewPane projectId={project.id} />
+        <ErrorBoundary>
+          <PreviewPane projectId={project.id} />
+        </ErrorBoundary>
 
         {/* Right panel - properties, chat */}
-        <RightPanel project={project} />
+        <ErrorBoundary>
+          <RightPanel project={project} />
+        </ErrorBoundary>
       </div>
 
       {/* Generation overlay */}

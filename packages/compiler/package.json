@@ -10,9 +10,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@3d-builder/schemas": "workspace:*",
-    "@3d-builder/domain": "workspace:*",
-    "prettier": "^3.2.0"
+    "@3d-builder/schemas": "*"
   },
   "devDependencies": {
     "typescript": "^5.4.0"

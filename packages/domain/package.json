@@ -9,6 +9,9 @@
     "build": "tsc",
     "clean": "rm -rf dist"
   },
+  "dependencies": {
+    "@3d-builder/schemas": "*"
+  },
   "devDependencies": {
     "typescript": "^5.4.0"
   }

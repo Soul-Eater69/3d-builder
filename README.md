@@ -42,7 +42,7 @@ packages/
 ### Prerequisites
 
 - Node.js 20+
-- pnpm 9+
+- npm 10+
 - Docker + Docker Compose
 
 ### 1. Clone and install
@@ -50,7 +50,7 @@ packages/
 ```bash
 git clone <repo>
 cd 3d-builder
-pnpm install
+npm install
 ```
 
 ### 2. Configure environment
@@ -58,9 +58,8 @@ pnpm install
 ```bash
 cp apps/api/.env.example apps/api/.env.local
 # Edit apps/api/.env.local with your API keys:
-# ANTHROPIC_API_KEY=sk-ant-...
+# OPENAI_API_KEY=sk-...  (required for AI generation)
 # STABILITY_API_KEY=sk-...  (optional, for image generation)
-# OPENAI_API_KEY=sk-...     (optional, for DALL-E)
 ```
 
 ### 3. Start infrastructure
@@ -80,11 +79,11 @@ npx prisma migrate dev --name init
 
 ```bash
 # From root
-pnpm dev
+npm run dev
 
 # Or individually:
-pnpm dev:api   # NestJS API on :4000
-pnpm dev:web   # Next.js on :3000
+npm run dev:api   # NestJS API on :4000
+npm run dev:web   # Next.js on :3000
 ```
 
 Open http://localhost:3000
@@ -159,7 +158,7 @@ GET /api/projects/:id/preview
 
 - **Frontend**: Next.js 14, Tailwind CSS, Framer Motion, Zustand, React Query
 - **Backend**: NestJS, Prisma, BullMQ, Socket.IO
-- **AI**: Claude (Anthropic) for spec generation and refinement
+- **AI**: OpenAI GPT-4o for spec generation and refinement
 - **Image Gen**: Stability AI, DALL-E 3 (optional)
 - **Database**: PostgreSQL
 - **Queue**: Redis + BullMQ

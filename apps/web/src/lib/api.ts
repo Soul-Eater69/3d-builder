@@ -65,7 +65,7 @@ export const api = {
   getProject: (id: string) => request<ProjectResponse>(`/projects/${id}`),
 
   createProject: (prompt: string, brandColors?: string[]) =>
-    request<GenerationResponse>('/projects', {
+    request<GenerationResponse>('/projects/create-and-generate', {
       method: 'POST',
       body: JSON.stringify({ prompt, brandColors }),
     }),

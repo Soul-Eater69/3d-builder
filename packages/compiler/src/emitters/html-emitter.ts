@@ -1,6 +1,6 @@
-import type { WebsiteSpec } from '@3d-builder/schemas'
+import type { WebsiteSpec, SectionSpec } from '@3d-builder/schemas'
 import { compileSectionToHTML } from '../templates/section-templates'
-import { normalizeDesignTokens } from '../normalizers/design-normalizer'
+import { normalizeDesignTokens, type NormalizedDesignTokens } from '../normalizers/design-normalizer'
 import { emitGlobalCSS } from './css-emitter'
 import { emitRuntimeJS } from './js-emitter'
 
@@ -10,27 +10,44 @@ export interface EmitOptions {
   minify?: boolean
 }
 
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#x27;')
+}
+
+function escapeJsString(str: string): string {
+  return str.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '\\"').replace(/`/g, '\\`')
+}
+
+function capitalize(str: string): string {
+  return str.charAt(0).toUpperCase() + str.slice(1)
+}
+
 export function emitStaticHTML(spec: WebsiteSpec, options: EmitOptions = {}): string {
   const { assetUrls = {}, minify = false } = options
   const { site } = spec
 
-  const tokens = normalizeDesignTokens(site.theme as any)
+  const tokens = normalizeDesignTokens(site.theme)
   const css = emitGlobalCSS(tokens)
   const js = emitRuntimeJS()
 
   const fontLinks = tokens.fontImports
-    .map((url) => `<link rel="preload" href="${url}" as="style" onload="this.onload=null;this.rel='stylesheet'">`)
+    .map((url) => `<link rel="preload" href="${escapeHtml(url)}" as="style" onload="this.onload=null;this.rel='stylesheet'">`)
     .join('\n  ')
 
   const navLinks = site.sections
     .filter((s) => s.type !== 'hero')
     .slice(0, 5)
-    .map((s) => `<li><a href="#${s.id}" class="nav-link">${capitalize(s.type)}</a></li>`)
+    .map((s) => `<li><a href="#${escapeHtml(s.id)}" class="nav-link">${escapeHtml(capitalize(s.type))}</a></li>`)
     .join('\n        ')
 
   const sectionsHTML = site.sections
     .sort((a, b) => a.order - b.order)
-    .map((section) => compileSectionToHTML(section as any, assetUrls))
+    .map((section) => compileSectionToHTML(section, assetUrls))
     .join('\n')
 
   const html = `<!DOCTYPE html>
@@ -38,12 +55,12 @@ export function emitStaticHTML(spec: WebsiteSpec, options: EmitOptions = {}): st
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${site.meta.title}</title>
-  <meta name="description" content="${site.meta.description}" />
-  <meta name="keywords" content="${site.meta.keywords.join(', ')}" />
-  <meta property="og:title" content="${site.meta.title}" />
-  <meta property="og:description" content="${site.meta.description}" />
-  ${site.meta.ogImage ? `<meta property="og:image" content="${site.meta.ogImage}" />` : ''}
+  <title>${escapeHtml(site.meta.title)}</title>
+  <meta name="description" content="${escapeHtml(site.meta.description)}" />
+  <meta name="keywords" content="${escapeHtml(site.meta.keywords.join(', '))}" />
+  <meta property="og:title" content="${escapeHtml(site.meta.title)}" />
+  <meta property="og:description" content="${escapeHtml(site.meta.description)}" />
+  ${site.meta.ogImage ? `<meta property="og:image" content="${escapeHtml(site.meta.ogImage)}" />` : ''}
   ${fontLinks}
   <style>
 ${css}
@@ -51,20 +68,22 @@ ${css}
 </head>
 <body>
   <!-- Navigation -->
-  <nav class="site-nav">
-    <a href="#" class="nav-logo">${site.name}</a>
+  <nav class="site-nav" role="navigation" aria-label="Main navigation">
+    <a href="#" class="nav-logo">${escapeHtml(site.name)}</a>
     <ul class="nav-links">
       ${navLinks}
     </ul>
   </nav>
 
   <!-- Sections -->
+  <main>
 ${sectionsHTML}
+  </main>
 
   <!-- Footer -->
   <footer class="site-footer">
     <div class="container">
-      <p>&copy; ${new Date().getFullYear()} ${site.name}. Built with 3D Builder.</p>
+      <p>&copy; ${new Date().getFullYear()} ${escapeHtml(site.name)}. Built with 3D Builder.</p>
     </div>
   </footer>
 
@@ -81,16 +100,22 @@ ${js}
 export function emitNextJSPage(spec: WebsiteSpec, options: EmitOptions = {}): Record<string, string> {
   const { assetUrls = {} } = options
   const { site } = spec
-  const tokens = normalizeDesignTokens(site.theme as any)
+  const tokens = normalizeDesignTokens(site.theme)
   const css = emitGlobalCSS(tokens)
-  const js = emitRuntimeJS()
 
   const files: Record<string, string> = {}
+
+  // Sanitize project name for package.json
+  const safeName = site.name
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '') || 'my-website'
 
   // package.json
   files['package.json'] = JSON.stringify(
     {
-      name: site.name.toLowerCase().replace(/\s+/g, '-'),
+      name: safeName,
       version: '1.0.0',
       scripts: {
         dev: 'next dev',
@@ -153,14 +178,14 @@ module.exports = nextConfig
   // globals.css
   files['src/app/globals.css'] = css
 
-  // layout.tsx
+  // layout.tsx (server component - no string interpolation XSS risk in metadata)
   files['src/app/layout.tsx'] = `import type { Metadata } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: '${site.meta.title}',
-  description: '${site.meta.description}',
-  keywords: '${site.meta.keywords.join(', ')}',
+  title: ${JSON.stringify(site.meta.title)},
+  description: ${JSON.stringify(site.meta.description)},
+  keywords: ${JSON.stringify(site.meta.keywords.join(', '))},
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -172,12 +197,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 `
 
-  // Compile section components
+  // Compile section components - use unique names to avoid collisions
+  const usedNames = new Set<string>()
   const sectionComponents = site.sections
     .sort((a, b) => a.order - b.order)
     .map((section) => {
-      const componentName = `${capitalize(section.type)}Section`
-      files[`src/components/${componentName}.tsx`] = generateSectionComponent(section as any, assetUrls)
+      let componentName = `${capitalize(section.type)}Section`
+      // Ensure unique component names
+      if (usedNames.has(componentName)) {
+        componentName = `${capitalize(section.type)}Section${section.order}`
+      }
+      usedNames.add(componentName)
+      files[`src/components/${componentName}.tsx`] = generateSectionComponent(section, componentName, assetUrls)
       return componentName
     })
 
@@ -188,26 +219,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   const sectionJSX = sectionComponents.map((name) => `      <${name} />`).join('\n')
 
   // page.tsx
-  files['src/app/page.tsx'] = `'use client'
-
-${importStatements}
-import { useEffect } from 'react'
+  files['src/app/page.tsx'] = `${importStatements}
 
 export default function Home() {
-  useEffect(() => {
-    // Runtime initialization
-    ${js.replace(/`/g, '\\`').substring(0, 200)}...
-  }, [])
-
   return (
     <main>
-      <nav className="site-nav">
-        <a href="#" className="nav-logo">${site.name}</a>
+      <nav className="site-nav" role="navigation" aria-label="Main navigation">
+        <a href="#" className="nav-logo">${escapeJsString(site.name)}</a>
       </nav>
 ${sectionJSX}
       <footer className="site-footer">
         <div className="container">
-          <p>&copy; ${new Date().getFullYear()} ${site.name}. Built with 3D Builder.</p>
+          <p>&copy; ${new Date().getFullYear()} ${escapeJsString(site.name)}. Built with 3D Builder.</p>
         </div>
       </footer>
     </main>
@@ -237,38 +260,36 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) to see the result.
 
-## Built With
-
-- [Next.js 14](https://nextjs.org/)
-- [React 18](https://reactjs.org/)
-- Generated by [3D Builder](https://3d-builder.app)
-
-*Generated on ${new Date().toLocaleDateString()}*
+Generated by [3D Builder](https://3d-builder.app) on ${new Date().toLocaleDateString()}.
 `
 
   return files
 }
 
 function generateSectionComponent(
-  section: { id: string; type: string; headline?: string; subheadline?: string; body?: string; cta?: Array<{ label: string; href: string; style: string }>; assets?: Array<{ id: string; role: string; placeholder?: string }>; renderMode: string; animation?: { frameCount?: number; cameraMotion?: string } },
+  section: SectionSpec,
+  componentName: string,
   assetUrls: Record<string, string>
 ): string {
-  const bgAsset = section.assets?.find((a: { role: string }) => a.role === 'background' || a.role === 'hero')
-  const bgUrl = bgAsset ? (assetUrls[bgAsset.id] || bgAsset.placeholder || '') : ''
+  const bgAsset = section.assets?.find((a) => a.role === 'background' || a.role === 'hero')
+  const bgUrl = bgAsset ? escapeJsString(assetUrls[bgAsset.id] || bgAsset.placeholder || '') : ''
 
   const ctaJSX = (section.cta || [])
-    .map((cta: { label: string; href: string; style: string }) => `<a href="${cta.href}" className="btn-${cta.style}">${cta.label}</a>`)
+    .map(
+      (cta) =>
+        `<a href="${escapeJsString(cta.href)}" className="btn-${escapeJsString(cta.style)}">${escapeJsString(cta.label)}</a>`
+    )
     .join('\n        ')
 
   if (section.type === 'hero') {
-    return `export default function ${capitalize(section.type)}Section() {
+    return `export default function ${componentName}() {
   return (
-    <section id="${section.id}" className="hero-section hero-static"
-      style={{ backgroundImage: '${bgUrl ? `url('${bgUrl}')` : 'none'}' }}>
+    <section id="${escapeJsString(section.id)}" className="hero-section hero-static"
+      style={{ backgroundImage: '${bgUrl ? `url(\\'${bgUrl}\\')` : 'none'}' }}>
       <div className="hero-overlay" />
       <div className="hero-content">
-        ${section.headline ? `<h1 className="hero-headline">${section.headline}</h1>` : ''}
-        ${section.subheadline ? `<p className="hero-subheadline">${section.subheadline}</p>` : ''}
+        ${section.headline ? `<h1 className="hero-headline">${escapeJsString(section.headline)}</h1>` : ''}
+        ${section.subheadline ? `<p className="hero-subheadline">${escapeJsString(section.subheadline)}</p>` : ''}
         <div className="hero-cta">
           ${ctaJSX}
         </div>
@@ -279,20 +300,16 @@ function generateSectionComponent(
 `
   }
 
-  return `export default function ${capitalize(section.type)}Section() {
+  return `export default function ${componentName}() {
   return (
-    <section id="${section.id}" className="section">
+    <section id="${escapeJsString(section.id)}" className="section">
       <div className="container">
-        ${section.headline ? `<h2 className="section-headline">${section.headline}</h2>` : ''}
-        ${section.subheadline ? `<p className="section-subheadline">${section.subheadline}</p>` : ''}
-        ${section.body ? `<p className="section-body">${section.body}</p>` : ''}
+        ${section.headline ? `<h2 className="section-headline">${escapeJsString(section.headline)}</h2>` : ''}
+        ${section.subheadline ? `<p className="section-subheadline">${escapeJsString(section.subheadline)}</p>` : ''}
+        ${section.body ? `<p className="section-body">${escapeJsString(section.body)}</p>` : ''}
       </div>
     </section>
   )
 }
 `
-}
-
-function capitalize(str: string): string {
-  return str.charAt(0).toUpperCase() + str.slice(1)
 }

@@ -1,3 +1,14 @@
+// Re-export shared types from schemas (single source of truth)
+export type {
+  WebsiteSpec,
+  SectionSpec,
+  DesignToken,
+  AnimationConfig,
+  RefinementPatch,
+} from '@3d-builder/schemas'
+
+// ─── Domain-only types (not in schema) ─────────────────────────────────────
+
 export type ProjectStatus = 'draft' | 'generating' | 'ready' | 'error' | 'exporting' | 'exported'
 
 export interface Project {
@@ -14,8 +25,8 @@ export interface Project {
 export interface ProjectVersion {
   id: string
   projectId: string
-  websiteSpecJson: WebsiteSpec
-  sceneConfigJson: SceneConfig
+  websiteSpecJson: Record<string, unknown> // stored as JSON
+  sceneConfigJson: SceneConfig | null
   generatedByPrompt: string
   parentVersionId: string | null
   versionNumber: number
@@ -51,21 +62,6 @@ export type VisualStyle = 'cinematic' | 'minimalist' | 'brutalist' | 'neon' | 'o
 export type ContentTone = 'professional' | 'casual' | 'bold' | 'elegant' | 'technical' | 'creative'
 export type MotionStyle = 'smooth' | 'dramatic' | 'subtle' | 'energetic' | 'cinematic' | 'static'
 
-export interface SectionIntent {
-  type: SectionType
-  purpose: string
-  content: string[]
-  renderMode: RenderMode
-}
-
-export interface CtaIntent {
-  label: string
-  action: string
-  style: 'primary' | 'secondary' | 'ghost'
-}
-
-// ─── Website Spec ──────────────────────────────────────────────────────────
-
 export type SectionType =
   | 'hero'
   | 'features'
@@ -86,118 +82,20 @@ export type RenderMode =
   | 'canvas-motion'
   | 'video-background'
 
-export interface DesignToken {
-  palette: string[]
-  primaryColor: string
-  secondaryColor: string
-  accentColor: string
-  backgroundColor: string
-  textColor: string
-  typography: TypographyConfig
-  spacing: SpacingConfig
-  borderRadius: string
-  shadows: ShadowConfig
-}
-
-export interface TypographyConfig {
-  headingFont: string
-  bodyFont: string
-  scale: 'compact' | 'normal' | 'generous'
-}
-
-export interface SpacingConfig {
-  sectionPadding: string
-  containerMaxWidth: string
-  gridGap: string
-}
-
-export interface ShadowConfig {
-  sm: string
-  md: string
-  lg: string
-}
-
-export interface SectionSpec {
-  id: string
+export interface SectionIntent {
   type: SectionType
+  purpose: string
+  content: string[]
   renderMode: RenderMode
-  order: number
-  headline?: string
-  subheadline?: string
-  body?: string
-  cta?: CtaSpec[]
-  assets?: AssetReference[]
-  layout?: LayoutConfig
-  animation?: AnimationConfig
-  properties?: Record<string, unknown>
 }
 
-export interface CtaSpec {
+export interface CtaIntent {
   label: string
-  href: string
+  action: string
   style: 'primary' | 'secondary' | 'ghost'
-  icon?: string
 }
 
-export interface AssetReference {
-  id: string
-  role: 'hero' | 'background' | 'icon' | 'illustration' | 'texture' | 'video' | 'frames'
-  placeholder?: string
-}
-
-export interface LayoutConfig {
-  columns?: number
-  alignment?: 'left' | 'center' | 'right'
-  contentWidth?: 'narrow' | 'medium' | 'wide' | 'full'
-  verticalAlignment?: 'top' | 'center' | 'bottom'
-}
-
-export interface AnimationConfig {
-  cameraMotion?: CameraMotion
-  entranceAnimation?: string
-  scrollBehavior?: ScrollBehavior
-  duration?: number
-  easing?: string
-  parallaxDepth?: number
-  frameCount?: number
-}
-
-export type CameraMotion =
-  | 'forward-drift'
-  | 'backward-drift'
-  | 'pan-left'
-  | 'pan-right'
-  | 'rotate'
-  | 'zoom-in'
-  | 'zoom-out'
-  | 'static'
-
-export type ScrollBehavior = 'pin' | 'parallax' | 'fade' | 'slide' | 'scrub' | 'normal'
-
-export interface WebsiteSpec {
-  schemaVersion: '1.0'
-  site: {
-    name: string
-    tagline: string
-    domain?: string
-    theme: DesignToken
-    meta: MetaConfig
-    sections: SectionSpec[]
-    globalAnimation: {
-      scrollSmoothing: boolean
-      pageTransition: string
-    }
-  }
-}
-
-export interface MetaConfig {
-  title: string
-  description: string
-  keywords: string[]
-  ogImage?: string
-}
-
-// ─── Scene Config ──────────────────────────────────────────────────────────
+// ─── Scene Config (runtime-only, not in IR schema) ─────────────────────────
 
 export interface SceneConfig {
   sections: SectionSceneConfig[]
@@ -213,7 +111,6 @@ export interface SectionSceneConfig {
   shaderConfig?: Record<string, unknown>
   frameSequenceConfig?: FrameSequenceConfig
   parallaxConfig?: ParallaxConfig
-  webglConfig?: WebGLConfig
 }
 
 export interface TimelineEntry {
@@ -244,13 +141,6 @@ export interface ParallaxLayer {
   offsetX: number
   offsetY: number
   scale: number
-}
-
-export interface WebGLConfig {
-  scene: string
-  camera: string
-  lights: unknown[]
-  objects: unknown[]
 }
 
 export interface PerformanceBudget {

@@ -1,16 +1,40 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import Anthropic from '@anthropic-ai/sdk'
+
+interface ChatMessage {
+  role: 'system' | 'user' | 'assistant'
+  content: string
+}
+
+interface OpenAIChoice {
+  message: { role: string; content: string | null }
+  finish_reason: string
+}
+
+interface OpenAIResponse {
+  choices: OpenAIChoice[]
+  usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number }
+}
+
+interface OpenAIStreamChunk {
+  choices: Array<{ delta: { content?: string }; finish_reason: string | null }>
+}
 
 @Injectable()
 export class AiService {
   private readonly logger = new Logger(AiService.name)
-  private readonly client: Anthropic
+  private readonly apiKey: string
+  private readonly model: string
+  private readonly baseUrl: string
 
   constructor(private config: ConfigService) {
-    this.client = new Anthropic({
-      apiKey: this.config.get('ANTHROPIC_API_KEY') || '',
-    })
+    this.apiKey = this.config.get('OPENAI_API_KEY') || ''
+    this.model = this.config.get('OPENAI_MODEL') || 'gpt-4o'
+    this.baseUrl = this.config.get('OPENAI_BASE_URL') || 'https://api.openai.com/v1'
+
+    if (!this.apiKey) {
+      this.logger.warn('OPENAI_API_KEY not set — AI features will not work')
+    }
   }
 
   async generateText(
@@ -20,20 +44,55 @@ export class AiService {
   ): Promise<string> {
     const { maxTokens = 4096, temperature = 0.7 } = options
 
+    if (!this.apiKey) {
+      throw new Error('OPENAI_API_KEY is not configured')
+    }
+
+    const messages: ChatMessage[] = [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt },
+    ]
+
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 120_000) // 2 min timeout
+
     try {
-      const message = await this.client.messages.create({
-        model: 'claude-opus-4-6',
-        max_tokens: maxTokens,
-        system: systemPrompt,
-        messages: [{ role: 'user', content: userPrompt }],
+      const response = await fetch(`${this.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: this.model,
+          messages,
+          max_tokens: maxTokens,
+          temperature,
+        }),
+        signal: controller.signal,
       })
 
-      const content = message.content[0]
-      if (content.type !== 'text') throw new Error('Unexpected response type')
-      return content.text
+      if (!response.ok) {
+        const errorBody = await response.text().catch(() => 'unknown error')
+        this.logger.error(`OpenAI API error ${response.status}: ${errorBody.slice(0, 200)}`)
+        throw new Error(`OpenAI API returned ${response.status}`)
+      }
+
+      const data = (await response.json()) as OpenAIResponse
+
+      if (!data.choices?.length || !data.choices[0].message?.content) {
+        this.logger.error('OpenAI returned empty response', JSON.stringify(data).slice(0, 200))
+        throw new Error('AI returned an empty response')
+      }
+
+      return data.choices[0].message.content
     } catch (error) {
-      this.logger.error('AI generation failed', error)
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw new Error('AI request timed out after 120s')
+      }
       throw error
+    } finally {
+      clearTimeout(timeout)
     }
   }
 
@@ -43,22 +102,26 @@ export class AiService {
     options: { maxTokens?: number } = {}
   ): Promise<T> {
     const text = await this.generateText(
-      systemPrompt + '\n\nIMPORTANT: Respond ONLY with valid JSON. No markdown, no explanation.',
+      systemPrompt +
+        '\n\nIMPORTANT: Respond ONLY with valid JSON. No markdown code fences, no explanation, no text before or after the JSON.',
       userPrompt,
-      { maxTokens: options.maxTokens || 8192 }
+      { maxTokens: options.maxTokens || 8192, temperature: 0.5 }
     )
 
-    // Extract JSON from response
-    const jsonMatch = text.match(/\{[\s\S]*\}|\[[\s\S]*\]/)
+    // Extract JSON from response (handles markdown fences and surrounding text)
+    const jsonMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/) || text.match(/(\{[\s\S]*\}|\[[\s\S]*\])/)
+
     if (!jsonMatch) {
-      this.logger.error('No JSON found in response', text)
+      this.logger.error(`No JSON found in AI response: ${text.slice(0, 300)}`)
       throw new Error('AI response did not contain valid JSON')
     }
 
+    const jsonStr = jsonMatch[1] || jsonMatch[0]
+
     try {
-      return JSON.parse(jsonMatch[0]) as T
+      return JSON.parse(jsonStr) as T
     } catch (err) {
-      this.logger.error('Failed to parse AI JSON response', text)
+      this.logger.error(`Failed to parse AI JSON: ${jsonStr.slice(0, 300)}`)
       throw new Error('Failed to parse AI response as JSON')
     }
   }
@@ -68,20 +131,61 @@ export class AiService {
     userPrompt: string,
     onChunk: (chunk: string) => void
   ): Promise<string> {
-    let fullText = ''
+    if (!this.apiKey) {
+      throw new Error('OPENAI_API_KEY is not configured')
+    }
 
-    const stream = this.client.messages.stream({
-      model: 'claude-opus-4-6',
-      max_tokens: 8192,
-      system: systemPrompt,
-      messages: [{ role: 'user', content: userPrompt }],
+    const response = await fetch(`${this.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${this.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: this.model,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+        max_tokens: 8192,
+        stream: true,
+      }),
     })
 
-    for await (const event of stream) {
-      if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
-        fullText += event.delta.text
-        onChunk(event.delta.text)
+    if (!response.ok || !response.body) {
+      throw new Error(`OpenAI stream failed: ${response.status}`)
+    }
+
+    let fullText = ''
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+
+        const chunk = decoder.decode(value, { stream: true })
+        const lines = chunk.split('\n').filter((line) => line.startsWith('data: '))
+
+        for (const line of lines) {
+          const data = line.slice(6).trim()
+          if (data === '[DONE]') break
+
+          try {
+            const parsed = JSON.parse(data) as OpenAIStreamChunk
+            const content = parsed.choices?.[0]?.delta?.content
+            if (content) {
+              fullText += content
+              onChunk(content)
+            }
+          } catch {
+            // Skip malformed chunks
+          }
+        }
       }
+    } finally {
+      reader.releaseLock()
     }
 
     return fullText

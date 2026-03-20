@@ -26,7 +26,7 @@ model Project {
   ownerId          String
   owner            User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   name             String
-  status           String          @default("draft")
+  status           String          @default("draft") // draft | generating | ready | error | exporting | exported
   thumbnailUrl     String?
   currentVersionId String?
   versions         ProjectVersion[]
@@ -37,6 +37,9 @@ model Project {
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
 
+  @@index([ownerId])
+  @@index([status])
+  @@index([updatedAt])
   @@map("projects")
 }
 
@@ -53,6 +56,7 @@ model ProjectVersion {
   assets            Asset[]
   createdAt         DateTime @default(now())
 
+  @@index([projectId, versionNumber])
   @@map("project_versions")
 }
 
@@ -62,9 +66,10 @@ model PromptRevision {
   project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   userPrompt      String
   parsedIntentJson Json?
-  refinementType  String   @default("initial")
+  refinementType  String   @default("initial") // initial | chat | visual | asset-replace
   createdAt       DateTime @default(now())
 
+  @@index([projectId, createdAt])
   @@map("prompt_revisions")
 }
 
@@ -73,18 +78,21 @@ model Asset {
   projectId      String
   project        Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
   versionId      String?
-  version        ProjectVersion? @relation(fields: [versionId], references: [id])
-  type           String
-  role           String
-  sourceProvider String
+  version        ProjectVersion? @relation(fields: [versionId], references: [id], onDelete: SetNull)
+  type           String          // image | video | frame-sequence | texture | logo | audio
+  role           String          // hero | background | icon | illustration | texture | video | frames
+  sourceProvider String          // stability | dalle | runway | replicate | upload | unsplash
   prompt         String?
   metadataJson   Json?
   storageUrl     String?
   thumbnailUrl   String?
-  status         String          @default("pending")
+  status         String          @default("pending") // pending | generating | ready | failed
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 
+  @@index([projectId])
+  @@index([versionId])
+  @@index([status])
   @@map("assets")
 }
 
@@ -93,11 +101,11 @@ model BuildJob {
   projectId      String
   project        Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   versionId      String?
-  jobType        String
+  jobType        String    // prompt-analysis | spec-generation | image-generation | video-generation | frame-extraction | preview-build | export-build | publish
   provider       String?
   inputJson      Json      @default("{}")
   outputJson     Json?
-  status         String    @default("queued")
+  status         String    @default("queued") // queued | running | completed | failed | cancelled
   error          String?
   progress       Int       @default(0)
   retryCount     Int       @default(0)
@@ -107,6 +115,9 @@ model BuildJob {
   completedAt    DateTime?
   createdAt      DateTime  @default(now())
 
+  @@index([projectId])
+  @@index([status])
+  @@index([jobType, status])
   @@map("build_jobs")
 }
 
@@ -115,12 +126,13 @@ model ExportBundle {
   projectId    String
   project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   versionId    String
-  exportType   String
+  exportType   String   // static | nextjs | zip | component
   storageUrl   String?
   checksum     String?
   metadataJson Json?
-  status       String   @default("pending")
+  status       String   @default("pending") // pending | building | ready | failed
   createdAt    DateTime @default(now())
 
+  @@index([projectId])
   @@map("export_bundles")
 }

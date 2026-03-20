@@ -1,17 +1,16 @@
 FROM node:20-alpine AS base
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@9.1.0 --activate
 
 FROM base AS deps
-COPY package.json pnpm-workspace.yaml* pnpm-lock.yaml* ./
+COPY package.json package-lock.json* ./
 COPY apps/web/package.json ./apps/web/
 COPY packages/domain/package.json ./packages/domain/
 COPY packages/schemas/package.json ./packages/schemas/
-RUN pnpm install --frozen-lockfile
+RUN npm install
 
 FROM deps AS builder
 COPY . .
-RUN pnpm --filter web build
+RUN npm run build --workspace=apps/web
 
 FROM base AS runner
 ENV NODE_ENV=production

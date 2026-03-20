@@ -1,6 +1,5 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
-import { v4 as uuidv4 } from 'uuid'
 
 @Injectable()
 export class ProjectsService {
@@ -8,11 +7,14 @@ export class ProjectsService {
 
   constructor(private prisma: PrismaService) {}
 
-  async findAll(ownerId: string) {
+  async findAll(ownerId: string, opts: { limit?: number; offset?: number } = {}) {
+    const { limit = 50, offset = 0 } = opts
     return this.prisma.project.findMany({
       where: { ownerId },
-      include: { versions: { orderBy: { createdAt: 'desc' }, take: 1 } },
+      include: { versions: { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, versionNumber: true, createdAt: true } } },
       orderBy: { updatedAt: 'desc' },
+      take: limit,
+      skip: offset,
     })
   }
 
@@ -22,7 +24,7 @@ export class ProjectsService {
       include: {
         versions: { orderBy: { versionNumber: 'desc' }, take: 5 },
         promptRevisions: { orderBy: { createdAt: 'desc' }, take: 10 },
-        assets: { orderBy: { createdAt: 'desc' } },
+        assets: { orderBy: { createdAt: 'desc' }, take: 50 },
       },
     })
 
@@ -75,6 +77,7 @@ export class ProjectsService {
     const lastVersion = await this.prisma.projectVersion.findFirst({
       where: { projectId },
       orderBy: { versionNumber: 'desc' },
+      select: { versionNumber: true },
     })
 
     const version = await this.prisma.projectVersion.create({
@@ -96,6 +99,7 @@ export class ProjectsService {
     return this.prisma.projectVersion.findMany({
       where: { projectId },
       orderBy: { versionNumber: 'desc' },
+      take: 50,
     })
   }
 

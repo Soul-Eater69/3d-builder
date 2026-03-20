@@ -8,8 +8,8 @@
     "start": "node dist/index.js"
   },
   "dependencies": {
-    "@3d-builder/domain": "workspace:*",
-    "@3d-builder/schemas": "workspace:*",
+    "@3d-builder/domain": "*",
+    "@3d-builder/schemas": "*",
     "bullmq": "^5.7.0",
     "ioredis": "^5.3.2"
   },

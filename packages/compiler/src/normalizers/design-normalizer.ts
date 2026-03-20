@@ -1,4 +1,4 @@
-import type { DesignToken } from '@3d-builder/domain'
+import type { DesignToken } from '@3d-builder/schemas'
 
 const FONT_STACKS: Record<string, string> = {
   'modern-sans': "'Inter', 'system-ui', -apple-system, sans-serif",

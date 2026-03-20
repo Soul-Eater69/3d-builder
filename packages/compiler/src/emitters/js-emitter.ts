@@ -28,10 +28,11 @@ export function emitRuntimeJS(): string {
       const canvas = container.querySelector('canvas');
       if (!canvas) return;
 
-      const ctx = canvas.getContext('2d');
-      const frameCount = parseInt(container.querySelector('[data-frame-count]')?.getAttribute('data-frame-count') || '60');
-      const frames = [];
-      let loaded = 0;
+      var ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      var frameCount = parseInt(container.querySelector('[data-frame-count]')?.getAttribute('data-frame-count') || '60');
+      var frames = [];
+      var loaded = 0;
 
       // Resize canvas
       function resize() {
